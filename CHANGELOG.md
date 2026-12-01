@@ -5,6 +5,12 @@ follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version m
 
 ## [Unreleased]
 
+### Fixed
+
+- A transform with no `[llm]` section now copies the raw text without pasting it or pressing Enter, and says so, as
+  a failed transform does.
+- A `--send` pressed just before the transcript is delivered is no longer lost when a new dictation starts.
+
 ## [0.1.21] - 2026-11-21
 
 ### Fixed
