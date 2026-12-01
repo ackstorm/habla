@@ -303,18 +303,19 @@ func TestPresetNoneCopiesTheRawText(t *testing.T) {
 	want(t, notes(), note{"Copied 3 words", "gpt-4o-mini-transcribe", false})
 }
 
-func TestNoLLMCopiesRawTextWithoutTransformRequest(t *testing.T) {
+func TestNoLLMCopiesTheRawTextAndNeverPastes(t *testing.T) {
 	e, g, notes := setup(t, testenv.DefaultReplies, conf)
 	text := strings.ReplaceAll(config.DefaultTOML, `"https://api.openai.com/v1"`, `"`+g.URL+`"`)
 	text = strings.ReplaceAll(text, `"env:OPENAI_API_KEY"`, `"env:HABLA_API_KEY"`)
 	start, end := strings.Index(text, "\n[llm]"), strings.Index(text, "\n[stt]")
 	e.WriteConfigText(t, text[:start]+text[end:])
-	if code := runProcess(t); code != 0 {
+	if code := runPasting(t); code != 0 {
 		t.Fatal(code)
 	}
 	want(t, e.Lines("copied"), "Eh, pues hola.")
+	want(t, e.Lines("pasted"))
 	want(t, g.Paths(), "/v1/audio/transcriptions")
-	want(t, notes(), note{"Copied 3 words", "gpt-4o-mini-transcribe", false})
+	want(t, notes(), note{"Transform failed: raw text copied", "no [llm] configured", false})
 }
 
 func TestTransformFailureCopiesTheRawTextAndNeverPastes(t *testing.T) {

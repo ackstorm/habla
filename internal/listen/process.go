@@ -2,6 +2,7 @@ package listen
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -75,6 +76,7 @@ func (d *dictation) finish() (code int, again bool) {
 	var transformMs int64
 	if text != "" && name != "" && d.cfg.LLM == nil {
 		slog.Warn("transform not applied: no [llm]", "transform", name)
+		transformErr = errors.New("no [llm] configured")
 	} else if text != "" && name != "" {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel() // drops a transform that another part or a cancel interrupted
@@ -109,8 +111,9 @@ func (d *dictation) finish() (code int, again bool) {
 	audioS, calls := d.usage()
 	d.removeParts() // before the release: the next session's files must not be touched
 	rundir.Delivery("copying")
-	rundir.Release(rundir.Listen) // a new dictation may start while this one is copied
-	code = deliver(d.cfg, text, detail, transformErr, d.desktopNotify, start)
+	send := os.Remove(rundir.SendMark()) == nil // before the release: a new dictation removes the mark
+	rundir.Release(rundir.Listen)               // a new dictation may start while this one is copied
+	code = deliver(d.cfg, text, detail, transformErr, send, d.desktopNotify, start)
 	stats.Append(stats.Record{Time: start, Kind: "listen", AudioS: audioS,
 		Chars: utf8.RuneCountInString(text), Words: len(strings.Fields(text)),
 		Ms:    map[string]int64{"stt": sttMs, "transform": transformMs, "total": time.Since(start).Milliseconds()},
@@ -207,9 +210,10 @@ func (d *dictation) removeParts() {
 	}
 }
 
-// deliver prints text, copies it and pastes it (when cfg.Paste, then Enter with cfg.PasteEnter), then says so. start is the release.
-func deliver(cfg *config.Config, text, detail string, transformErr error, desktopNotify bool, start time.Time) int {
-	if os.Remove(rundir.SendMark()) == nil { // Enter while busy (--send)
+// deliver prints text, copies it and pastes it (when cfg.Paste or send, then Enter with cfg.PasteEnter or send), then
+// says so. send is Enter while busy (--send). start is the release.
+func deliver(cfg *config.Config, text, detail string, transformErr error, send, desktopNotify bool, start time.Time) int {
+	if send {
 		cfg.Paste, cfg.PasteEnter = true, true
 	}
 	if text == "" {
