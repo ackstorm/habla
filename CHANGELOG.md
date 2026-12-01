@@ -5,6 +5,8 @@ follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version m
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-01
+
 ### Fixed
 
 - A transform with no `[llm]` section now copies the raw text without pasting it or pressing Enter, and says so, as
@@ -220,7 +222,8 @@ follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version m
 - `habla` skill for Claude Code and Codex: configuration and spoken replies via `habla say`.
 - One static binary (amd64, arm64) installed by `install.sh` with checksum verification and tray autostart.
 
-[Unreleased]: https://github.com/ackstorm/habla/compare/v0.1.21...HEAD
+[Unreleased]: https://github.com/ackstorm/habla/compare/v0.1.22...HEAD
+[0.1.22]: https://github.com/ackstorm/habla/compare/v0.1.21...v0.1.22
 [0.1.21]: https://github.com/ackstorm/habla/compare/v0.1.20...v0.1.21
 [0.1.20]: https://github.com/ackstorm/habla/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/ackstorm/habla/compare/v0.1.18...v0.1.19
