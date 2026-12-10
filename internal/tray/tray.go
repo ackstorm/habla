@@ -565,6 +565,9 @@ func (t *tray) runInbox(on bool) {
 			return
 		}
 		t.inbox = exec.Command(self, "inbox")
+		// A tray that dies without stopping its inbox (SIGKILL, a crash) takes it along: an orphan keeps speaking.
+		// Pdeathsig follows the starting thread, here the GTK thread, locked for the process's life.
+		t.inbox.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 		start(t.inbox)
 	case !on && t.inbox != nil:
 		if t.inbox.Process != nil {

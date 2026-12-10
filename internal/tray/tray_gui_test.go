@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -433,6 +434,51 @@ func exitCode(err error) int {
 	}
 	if err != nil {
 		return -1
+	}
+	return 0
+}
+
+// TestTrayInboxDiesWithTheTrayGUI: a tray killed without stopping its inbox (SIGKILL) takes the inbox along.
+func TestTrayInboxDiesWithTheTrayGUI(t *testing.T) {
+	t.Setenv("HABLA_TEST_INBOX_KEY", "k")
+	e, _ := guiEnv(t, "[inbox]\nenabled = true\nserver = \"https://127.0.0.1:9\"\napi_key = \"env:HABLA_TEST_INBOX_KEY\"\n")
+	startTray(t, e, true)
+	var tray, inbox int
+	testenv.WaitFor(t, "the tray's inbox", func() bool {
+		tray = child(os.Getpid(), "tray")
+		if tray != 0 {
+			tray = child(tray, "tray") // dbus-run-session → habla tray
+		}
+		inbox = child(tray, "inbox")
+		return inbox != 0
+	})
+	syscall.Kill(tray, syscall.SIGKILL)
+	testenv.WaitFor(t, "the inbox to exit", func() bool {
+		state, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", inbox))
+		return err != nil || strings.Contains(string(state), ") Z ") // gone, or a zombie nobody reaps yet
+	})
+}
+
+// child is the first child of pid whose command line holds arg, or 0.
+func child(pid int, arg string) int {
+	if pid == 0 {
+		return 0
+	}
+	dirs, _ := os.ReadDir("/proc")
+	for _, d := range dirs {
+		stat, err := os.ReadFile(filepath.Join("/proc", d.Name(), "stat"))
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:])) // state, ppid, ...
+		if len(fields) < 2 || fields[1] != strconv.Itoa(pid) {
+			continue
+		}
+		cmdline, _ := os.ReadFile(filepath.Join("/proc", d.Name(), "cmdline"))
+		if slices.Contains(strings.Split(string(cmdline), "\x00"), arg) {
+			p, _ := strconv.Atoi(d.Name())
+			return p
+		}
 	}
 	return 0
 }

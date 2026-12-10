@@ -36,7 +36,8 @@ Push-to-dictate for the Linux desktop through OpenAI-compatible, Gemini or Eleve
   sha256(hostname + "\x00habla-inbox")) with a member key holding `agent:connect`, then long-polls
   `POST /api/v1/agents/:id/voice?wait=25` (its heartbeat: `voice_say` queues only while it is connected) and speaks each
   message in order, after waiting up to 30 s while `say.pid` is held and for as long as the state is `recording`. 401 stops it; 403/404 register again; disconnect
-  on exit. The tray runs it as a child while `[inbox] enabled` (`runInbox`).
+  on exit; a poll outage logs its first failure and its recovery. The tray runs it as a child while `[inbox] enabled`
+  (`runInbox`), with `Pdeathsig` so it dies with the tray.
 - `internal/say`: `habla say`. `config.TTS.Delivery` selects the style voice/instructions and warns if a style is inactive. One `gateway.Speak` request → `--out FILE`, or
   `say.wav` played by `pw-play`/`paplay` while holding `say.pid` (no `state`); SIGTERM (`--stop`) terminates the player, exit 0.
 - `internal/hotkey`: pure hold-to-talk logic: `Parse`/`Label`/`PortalTrigger`, `Keysym` table, `GrabMasks`, `DropAutoRepeat`, `PortalEvent`, `Hold` (`Event` slices → start/stop/cancel; `Active()`).

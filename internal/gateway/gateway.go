@@ -295,7 +295,7 @@ func (c *Client) Speak(ctx context.Context, t *config.TTS, voice, instructions, 
 	}
 	req, _ := json.Marshal(body)
 	start := time.Now()
-	data, err := c.send(ctx, "tts", t.Model, "/audio/speech", "application/json", bytes.NewReader(req), SpeechTimeout)
+	data, _, err := c.send(ctx, "tts", t.Model, "/audio/speech", "application/json", bytes.NewReader(req), SpeechTimeout)
 	if err == nil && len(data) == 0 {
 		err = &Error{Msg: "Gateway reply has no audio"}
 	}
@@ -310,7 +310,7 @@ func (c *Client) Speak(ctx context.Context, t *config.TTS, voice, instructions, 
 func (c *Client) elevenSpeak(ctx context.Context, t *config.TTS, voice, text string) ([]byte, error) {
 	start := time.Now()
 	req, _ := json.Marshal(map[string]string{"text": text, "model_id": t.Model})
-	data, err := c.send(ctx, "tts", t.Model, "/text-to-speech/"+url.PathEscape(voice)+"?output_format=pcm_24000", "application/json", bytes.NewReader(req), SpeechTimeout)
+	data, _, err := c.send(ctx, "tts", t.Model, "/text-to-speech/"+url.PathEscape(voice)+"?output_format=pcm_24000", "application/json", bytes.NewReader(req), SpeechTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -346,19 +346,19 @@ func (c *Client) chat(ctx context.Context, model, system, user, what string) (st
 }
 
 func (c *Client) post(ctx context.Context, service, model, path, contentType string, body io.Reader, timeout time.Duration, out any) error {
-	data, err := c.send(ctx, service, model, path, contentType, body, timeout)
+	data, status, err := c.send(ctx, service, model, path, contentType, body, timeout)
 	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return &Error{Msg: "Gateway reply is not JSON: " + truncate(strings.TrimSpace(string(data)))}
+		return &Error{Msg: fmt.Sprintf("Gateway %d reply is not JSON: %q", status, truncate(strings.TrimSpace(string(data)))), Status: status}
 	}
 	return nil
 }
 
-// send POSTs body and returns the reply body. timeout starts when the request body has been read to the end, so a
+// send POSTs body and returns the reply body and status. timeout starts when the request body has been read to the end, so a
 // body streamed during the recording does not eat into it.
-func (c *Client) send(ctx context.Context, service, model, path, contentType string, body io.Reader, timeout time.Duration) ([]byte, error) {
+func (c *Client) send(ctx context.Context, service, model, path, contentType string, body io.Reader, timeout time.Duration) ([]byte, int, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -390,7 +390,7 @@ func (c *Client) send(ctx context.Context, service, model, path, contentType str
 	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, &armOnEOF{r: body, arm: arm})
 	if err != nil {
-		return nil, &Error{Msg: "Gateway error: " + err.Error()}
+		return nil, 0, &Error{Msg: "Gateway error: " + err.Error()}
 	}
 	auth := c.key
 	if c.conn.AuthScheme != "raw" {
@@ -412,15 +412,15 @@ func (c *Client) send(ctx context.Context, service, model, path, contentType str
 	}
 	if err != nil {
 		if timedOut.Load() {
-			return nil, &Error{Msg: fmt.Sprintf("Gateway error: no reply within %s", timeout)}
+			return nil, 0, &Error{Msg: fmt.Sprintf("Gateway error: no reply within %s", timeout)}
 		}
-		return nil, &Error{Msg: "Gateway error: " + err.Error()}
+		return nil, 0, &Error{Msg: "Gateway error: " + err.Error()}
 	}
 	if resp.StatusCode >= 400 {
-		return nil, &Error{Msg: fmt.Sprintf("Gateway %d: %s", resp.StatusCode, errorMessage(resp.StatusCode, data)), Status: resp.StatusCode}
+		return nil, 0, &Error{Msg: fmt.Sprintf("Gateway %d: %s", resp.StatusCode, errorMessage(resp.StatusCode, data)), Status: resp.StatusCode}
 	}
 	c.record(service, model, resp.Header, data, time.Since(start).Milliseconds())
-	return data, nil
+	return data, resp.StatusCode, nil
 }
 
 // armOnEOF calls arm with the bytes read once its reader is exhausted. Hiding the reader's length also makes every

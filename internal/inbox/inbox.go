@@ -91,10 +91,15 @@ func Main(args []string) int {
 func Run(ctx context.Context, in *config.Inbox, key string) error {
 	c := &client{in: in, key: key, http: &http.Client{Timeout: time.Duration(Wait+10) * time.Second}}
 	defer c.disconnect()
+	failures := 0 // polls failed in a row: an outage logs its first failure and its recovery
 	for ctx.Err() == nil {
 		err := c.poll(ctx)
 		switch {
 		case err == nil:
+			if failures > 0 {
+				slog.Warn("inbox poll recovered", "failures", failures)
+				failures = 0
+			}
 			continue
 		case errors.Is(err, errRefused), errors.Is(err, errNoCapability):
 			return err
@@ -104,7 +109,9 @@ func Run(ctx context.Context, in *config.Inbox, key string) error {
 		case ctx.Err() != nil:
 			return nil
 		}
-		slog.Warn("inbox poll failed", "err", err)
+		if failures++; failures == 1 {
+			slog.Warn("inbox poll failed", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(Retry):
