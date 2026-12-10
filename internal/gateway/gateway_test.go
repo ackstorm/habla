@@ -293,6 +293,13 @@ func TestGatewayErrorAndEmptySpeech(t *testing.T) {
 	}
 }
 
+func TestNonJSONReplyNamesItsStatus(t *testing.T) {
+	c, _ := serve(t, 200, "")
+	if _, err := c.Transcribe(context.Background(), "m", "", bytes.NewReader(nil), 0); err == nil || err.Error() != `Gateway 200 reply is not JSON: ""` {
+		t.Fatal(err)
+	}
+}
+
 func TestSpeakErrorIncludesGatewayMessage(t *testing.T) {
 	c, _ := serve(t, 400, `{"error":{"message":"voice unsupported"}}`)
 	if _, err := c.Speak(context.Background(), &config.TTS{Conn: config.Conn{Model: "m"}}, "", "", "x"); err == nil || err.Error() != "Gateway 400: voice unsupported" {

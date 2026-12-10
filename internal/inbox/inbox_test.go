@@ -1,14 +1,17 @@
 package inbox
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -116,6 +119,32 @@ func TestRunRegistersSpeaksAndDisconnects(t *testing.T) {
 	}
 	if !slices.Equal(f.disconnects, []string{"/api/v1/agents/agt_2/disconnect"}) {
 		t.Fatalf("disconnects %v", f.disconnects)
+	}
+}
+
+// TestRunLogsAnOutageOnce: failed polls in a row log one warning, and the first poll that works logs the recovery
+// (the fake answers 204 once its replies run out).
+func TestRunLogsAnOutageOnce(t *testing.T) {
+	var buf bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	f := &fakeServer{replies: []func(http.ResponseWriter){
+		status(http.StatusServiceUnavailable), status(http.StatusServiceUnavailable), status(http.StatusServiceUnavailable),
+		status(http.StatusNoContent),
+		status(http.StatusServiceUnavailable),
+	}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	Wait, Retry = 0, time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := Run(ctx, &config.Inbox{Server: srv.URL}, "k"); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.Count(out, "inbox poll failed") != 2 || strings.Count(out, `recovered" failures=3`) != 1 ||
+		strings.Count(out, `recovered" failures=1`) != 1 {
+		t.Fatalf("log:\n%s", out)
 	}
 }
 

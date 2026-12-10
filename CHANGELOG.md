@@ -5,6 +5,16 @@ follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor version m
 
 ## [Unreleased]
 
+### Fixed
+
+- `habla inbox` ends with the tray that started it, also when the tray is killed or crashes: an inbox left behind
+  kept speaking messages after the Inbox check was turned off.
+
+### Changed
+
+- `habla inbox` logs one warning when polling starts to fail and one when it recovers, instead of one every 5 s.
+- A gateway reply that is not JSON names its HTTP status in the error.
+
 ## [0.1.22] - 2026-12-01
 
 ### Fixed
